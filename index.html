@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Wumpus World - Professional KB Agent</title>
+    <style>
+        /* Aesthetic Background and Centering */
+        body { 
+            font-family: 'Segoe UI', sans-serif; 
+            margin: 0; padding: 0; min-height: 100vh;
+            background: linear-gradient(135deg, #e0e7ff 0%, #f3e8ff 100%);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+
+        h1 { color: #4338ca; margin-bottom: 15px; text-shadow: 1px 1px 2px rgba(0,0,0,0.1); }
+
+        .controls { 
+            background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(10px);
+            padding: 15px 25px; border-radius: 15px; 
+            box-shadow: 0 8px 32px rgba(31, 38, 135, 0.1); 
+            margin-bottom: 20px; display: flex; gap: 15px; align-items: center;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+
+        .game-area { display: flex; gap: 30px; align-items: flex-start; justify-content: center; padding: 20px; }
+
+        #grid-container { 
+            display: grid; gap: 8px; background: rgba(255, 255, 255, 0.4);
+            padding: 15px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        }
+
+        .cell { 
+            width: 70px; height: 70px; border-radius: 10px; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            font-size: 18px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); transition: all 0.3s ease;
+        }
+
+        .dashboard { 
+            background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px);
+            padding: 20px; border-radius: 15px; 
+            box-shadow: 0 8px 32px rgba(31, 38, 135, 0.1); 
+            width: 260px; border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+
+        /* KB Panel for Professional Look */
+        .kb-panel {
+            background: #1e293b; color: #34d399; padding: 10px; border-radius: 8px;
+            font-family: 'Consolas', monospace; font-size: 10px; 
+            max-height: 180px; overflow-y: auto; margin-top: 10px; border: 1px solid #334155;
+        }
+
+        button {
+            padding: 8px 18px; border-radius: 8px; border: none;
+            cursor: pointer; font-weight: 600; transition: all 0.2s;
+        }
+        #start-btn { background-color: #6366f1; color: white; }
+        #move-btn { background-color: #10b981; color: white; }
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+
+        .modal-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0, 0, 0, 0.4); backdrop-filter: blur(4px);
+            z-index: 1000; justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background: white; padding: 40px; border-radius: 20px;
+            text-align: center; box-shadow: 0 20px 40px rgba(0,0,0,0.2); max-width: 400px;
+        }
+    </style>
+
+    <script type="module" src="https://pyscript.net/releases/2024.1.1/core.js"></script>
+</head>
+<body>
+    <h1>✨ Wumpus World Knowledge Based Agent ✨</h1>
+    
+    <div class="controls">
+        <label>Rows: <input type="number" id="rows" value="4" min="2" max="6" style="width: 40px;"></label>
+        <label>Cols: <input type="number" id="cols" value="4" min="2" max="6" style="width: 40px;"></label>
+        <button id="start-btn" py-click="generate_grid">Reset Grid</button>
+        <button id="move-btn" py-click="make_next_move">Move Agent</button>
+    </div>
+
+    <div class="game-area">
+        <div id="grid-container"></div>
+        
+        <div class="dashboard">
+            <h3 style="margin-top: 0; color: #4338ca;">Status</h3>
+            <p><strong>Percepts:</strong> <span id="percepts-display" style="color: #6366f1;">None</span></p>
+            <p><strong>Score:</strong> <span id="score-display" style="color: #059669; font-weight: bold;">0</span></p>
+            <p><strong>Inference Steps:</strong> <span id="steps-display">0</span></p>
+            <hr style="border: 0; border-top: 1px solid #eee;">
+            <strong style="font-size: 12px; color: #4338ca;">Live CNF Knowledge Base:</strong>
+            <div id="kb-display" class="kb-panel">{}</div>
+        </div>
+    </div>
+
+    <div id="custom-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h2 id="modal-title">Result</h2>
+            <p id="modal-message"></p>
+            <button style="background: #6366f1; color: white; padding: 10px 30px;" py-click="close_modal">Play Again</button>
+        </div>
+    </div>
+
+<py-script>
+import random
+from pyscript import document, window
+
+# Global State
+agent_pos = {"r": 0, "c": 0}
+wumpus_pos = (-1, -1)
+gold_pos = (-1, -1)
+grid_data = {}
+score = 0
+inference_steps = 0
+game_over = False
+kb = [] # List of sets (Each set is a clause in CNF)
+
+def show_modal(title, message):
+    document.getElementById("modal-title").innerText = title
+    document.getElementById("modal-message").innerText = message
+    document.getElementById("custom-modal").style.display = "flex"
+
+def close_modal(event=None):
+    document.getElementById("custom-modal").style.display = "none"
+    generate_grid()
+
+def get_neighbors(r, c):
+    rows, cols = int(document.getElementById('rows').value), int(document.getElementById('cols').value)
+    res = []
+    if r > 0: res.append((r-1, c))
+    if r < rows-1: res.append((r+1, c))
+    if c > 0: res.append((r, c-1))
+    if c < cols-1: res.append((r, c+1))
+    return res
+
+def update_kb_display():
+    # Shows the CNF Clauses in the UI Dashboard
+    display = document.getElementById("kb-display")
+    display.innerText = "\n".join([str(sorted(list(c))).replace("'", "") for c in kb[-15:]])
+
+def resolve(clause1, clause2):
+    """Core Resolution Refutation Logic"""
+    global inference_steps
+    for lit in clause1:
+        complement = lit[1:] if lit.startswith('~') else '~' + lit
+        if complement in clause2:
+            inference_steps += 1
+            # Merge clauses and remove the contradictory literal
+            new_clause = (clause1 | clause2) - {lit, complement}
+            return new_clause
+    return None
+
+def ask_kb_safe(r, c):
+    """Manual Requirement: Automated Resolution Refutation function"""
+    global inference_steps
+    for hazard in [f"P{r}{c}", f"W{r}{c}"]:
+        # Refutation: To prove ~Hazard, we assume Hazard is True and look for contradiction {}
+        test_kb = list(kb)
+        test_kb.append({hazard}) 
+        
+        new_discovered = True
+        while new_discovered:
+            new_discovered = False
+            for i in range(len(test_kb)):
+                for j in range(i + 1, len(test_kb)):
+                    res = resolve(test_kb[i], test_kb[j])
+                    if res is not None:
+                        if len(res) == 0: return True # Empty clause found! Proved Safe.
+                        if res not in test_kb:
+                            test_kb.append(res)
+                            new_discovered = True
+                            if len(test_kb) > 60: break # Safety break
+    return False
+
+def tell_kb(r, c, percepts):
+    """Manual Requirement: TELL the KB new rules in CNF"""
+    neighbors = get_neighbors(r, c)
+    
+    # Fact: Current cell is definitely not a Pit or Wumpus
+    if {f"~P{r}{c}"} not in kb: kb.append({f"~P{r}{c}"})
+    if {f"~W{r}{c}"} not in kb: kb.append({f"~W{r}{c}"})
+
+    # Logic: B(r,c) <=> P(n1) v P(n2)...
+    if 'Breeze 💨' not in percepts:
+        for nr, nc in neighbors:
+            if {f"~P{nr}{nc}"} not in kb: kb.append({f"~P{nr}{nc}"})
+    else:
+        # If Breeze, then at least one neighbor MUST have a Pit
+        pit_clause = {f"P{nr}{nc}" for nr, nc in neighbors}
+        if pit_clause not in kb: kb.append(pit_clause)
+
+    if 'Stench 🦨' not in percepts:
+        for nr, nc in neighbors:
+            if {f"~W{nr}{nc}"} not in kb: kb.append({f"~W{nr}{nc}"})
+    else:
+        # If Stench, then at least one neighbor MUST have a Wumpus
+        wumpus_clause = {f"W{nr}{nc}" for nr, nc in neighbors}
+        if wumpus_clause not in kb: kb.append(wumpus_clause)
+    
+    update_kb_display()
+
+def make_next_move(event=None):
+    global agent_pos, score, game_over
+    if game_over: return
+
+    curr_r, curr_c = agent_pos["r"], agent_pos["c"]
+    neighbors = get_neighbors(curr_r, curr_c)
+    random.shuffle(neighbors)
+
+    target = None
+    # 1. Try to find a cell PROVEN safe by Resolution
+    for nr, nc in neighbors:
+        if not grid_data[f"{nr},{nc}"]['visited']:
+            if ask_kb_safe(nr, nc):
+                target = (nr, nc)
+                break
+    
+    # 2. If no proven safe cell, take a risk on unvisited
+    if not target:
+        for nr, nc in neighbors:
+            if not grid_data[f"{nr},{nc}"]['visited']:
+                target = (nr, nc)
+                break
+    
+    # 3. Last resort: Backtrack
+    if not target: target = neighbors[0]
+
+    # Update UI
+    document.getElementById(f"cell-{curr_r},{curr_c}").innerHTML = grid_data[f"{curr_r},{curr_c}"]["icons"]
+    
+    agent_pos = {"r": target[0], "c": target[1]}
+    new_id = f"{agent_pos['r']},{agent_pos['c']}"
+    grid_data[new_id]['visited'] = True
+    score -= 1
+    
+    ui_cell = document.getElementById(f"cell-{new_id}")
+    icons = grid_data[new_id]["icons"]
+    
+    # Check Result
+    if grid_data[new_id]['hasWumpus'] or grid_data[new_id]['hasPit']:
+        ui_cell.style.background = "#fca5a5"
+        ui_cell.innerHTML = "💀"
+        game_over = True
+        show_modal("GAME OVER 💀", "The agent was killed by a hazard!")
+    elif (agent_pos["r"], agent_pos["c"]) == gold_pos:
+        ui_cell.style.background = "#fef08a"
+        ui_cell.innerHTML = "💰<br>🤖"
+        score += 1000
+        game_over = True
+        show_modal("VICTORY! ✨", f"Gold found! Final Score: {score}")
+    else:
+        ui_cell.style.background = "#bbf7d0"
+        ui_cell.innerHTML = icons + "<br>🤖"
+        sense(agent_pos["r"], agent_pos["c"])
+
+    document.getElementById("score-display").innerText = str(score)
+    document.getElementById("steps-display").innerText = str(inference_steps)
+
+def sense(r, c):
+    percepts = []
+    for nr, nc in get_neighbors(r, c):
+        if grid_data[f"{nr},{nc}"]["hasPit"]: percepts.append('Breeze 💨')
+        if grid_data[f"{nr},{nc}"]["hasWumpus"]: percepts.append('Stench 🦨')
+    
+    p_text = ", ".join(list(set(percepts))) if percepts else "Clear"
+    document.getElementById("percepts-display").innerText = p_text
+    tell_kb(r, c, percepts)
+
+def generate_grid(event=None):
+    global agent_pos, wumpus_pos, gold_pos, grid_data, score, inference_steps, game_over, kb
+    grid_container = document.getElementById('grid-container')
+    grid_container.innerHTML = ""
+    rows, cols = int(document.getElementById('rows').value), int(document.getElementById('cols').value)
+    grid_container.style.gridTemplateColumns = f"repeat({cols}, 70px)"
+    
+    # Reset
+    agent_pos, grid_data, kb, score, inference_steps, game_over = {"r": 0, "c": 0}, {}, [], 0, 0, False
+    wumpus_pos = (random.randint(0, rows-1), random.randint(0, cols-1))
+    gold_pos = (random.randint(0, rows-1), random.randint(0, cols-1))
+    while wumpus_pos == (0,0): wumpus_pos = (random.randint(0, rows-1), random.randint(0, cols-1))
+    while gold_pos == (0,0) or gold_pos == wumpus_pos: gold_pos = (random.randint(0, rows-1), random.randint(0, cols-1))
+
+    for r in range(rows):
+        for c in range(cols):
+            cell_id = f"{r},{c}"
+            has_pit = random.random() < 0.15 and (r,c)!=(0,0) and (r,c)!=gold_pos
+            grid_data[cell_id] = {"hasWumpus": (r,c)==wumpus_pos, "hasPit": has_pit, "visited": (r==0 and c==0), "icons": ""}
+
+    for r in range(rows):
+        for c in range(cols):
+            cell_id = f"{r},{c}"
+            icons = "👹" if grid_data[cell_id]["hasWumpus"] else ""
+            icons += "🕳️" if grid_data[cell_id]["hasPit"] else ""
+            icons += "💰" if (r,c)==gold_pos else ""
+            for nr, nc in get_neighbors(r, c):
+                if grid_data[f"{nr},{nc}"]["hasPit"] and "💨" not in icons: icons += "💨"
+                if grid_data[f"{nr},{nc}"]["hasWumpus"] and "🦨" not in icons: icons += "🦨"
+            grid_data[cell_id]["icons"] = icons
+            
+            el = window.document.createElement('div')
+            el.className = 'cell'; el.id = f"cell-{cell_id}"
+            if r==0 and c==0:
+                el.style.background = "#bbf7d0"; el.innerHTML = "🤖"
+            else:
+                el.style.background = "#94a3b8"; el.innerHTML = ""
+            grid_container.appendChild(el)
+    
+    sense(0, 0)
+    document.getElementById("score-display").innerText = "0"
+    document.getElementById("steps-display").innerText = "0"
+
+generate_grid()
+</py-script>
+</body>
+</html>
