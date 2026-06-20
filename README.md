@@ -1,13 +1,13 @@
-# 🛡️ Wumpus World: Resolution Refutation AI
+# Wumpus World: Resolution Refutation AI
 
 An advanced, browser-based **Knowledge-Based Agent** that navigates the classic Wumpus World environment using formal **Propositional Logic**. This project demonstrates the implementation of an automated **Inference Engine** that deduces hidden hazards through **Resolution Refutation**.
 
-## 🚀 Live Demo
+## Live Demo
 **https://wumpus-world-knowledge-based-agent-six.vercel.app/**
 
 ---
 
-## 🧠 Technical Overview
+## Technical Overview
 
 This project goes beyond simple pathfinding by implementing a cognitive AI agent. The agent does not move randomly; it maintains a **Knowledge Base (KB)** of everything it has sensed and uses logical proofs to decide its next move.
 
@@ -24,7 +24,7 @@ The "brain" of the agent is built on **Propositional Logic**:
 
 ---
 
-## 🎨 Professional UI & Metrics
+## Professional UI & Metrics
 
 The interface is designed with a **Glassmorphism** aesthetic, providing a modern look while maintaining high functional visibility:
 
@@ -39,14 +39,14 @@ The interface is designed with a **Glassmorphism** aesthetic, providing a modern
 
 ---
 
-## 🛠️ Technology Stack
+## Technology Stack
 * **Logic & Backend:** Python 3.x
 * **Frontend:** HTML5, CSS3 (Advanced Gradients & Backdrop Filters)
 * **Integration:** [PyScript](https://pyscript.net/) (Allows Python logic to run natively in the browser without a backend server).
 
 ---
 
-## 📂 Installation & Usage
+## Installation & Usage
 
 Since this project uses PyScript, there are no heavy dependencies or environments to set up.
 
